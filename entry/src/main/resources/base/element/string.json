@@ -1,0 +1,24 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "module description"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "description"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "录音机"
+    },
+    {
+      "name": "reason_record",
+      "value": "面试通需要访问麦克风才能使用面试录音功能"
+    },
+    {
+      "name": "record_reason",
+      "value": "录音需要权限"
+    }
+  ]
+}
