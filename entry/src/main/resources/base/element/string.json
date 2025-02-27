@@ -10,11 +10,11 @@
     },
     {
       "name": "EntryAbility_label",
-      "value": "录音机"
+      "value": "音频伪造检测"
     },
     {
       "name": "reason_record",
-      "value": "面试通需要访问麦克风才能使用面试录音功能"
+      "value": "需要访问麦克风才能使用录音功能"
     },
     {
       "name": "record_reason",
