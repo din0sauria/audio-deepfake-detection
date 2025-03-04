@@ -65,7 +65,7 @@ export struct AudioRecordComp {
       const fileInfo = fileIo.statSync(this.filePath)
       this.onEnd({
         id: null,
-        name: `新建录音${this.listLength + 1}`,
+        name: `${this.date}`,
         path: this.filePath!,
         duration: Date.now() - this.startTime,
         size: fileInfo.size,
@@ -81,12 +81,12 @@ export struct AudioRecordComp {
 
     let sanFile = fs.openSync(this.filePath, fs.OpenMode.READ_WRITE | fs.OpenMode.CREATE)
 
-    let pubFile = fs.openSync(downloadPath+this.date +'.m4a', fs.OpenMode.READ_WRITE | fs.OpenMode.CREATE)
+    let pubFile = fs.openSync(downloadPath+'/'+this.date +'.m4a', fs.OpenMode.READ_WRITE | fs.OpenMode.CREATE)
 
     // 将文件从沙箱路拷贝到公共路径
 
     fs.copyFileSync(sanFile.fd, pubFile.fd)
-    promptAction.showToast({message:'已保存至'+downloadPath+this.date +'.m4a'})
+    promptAction.showToast({message:'已保存至'+downloadPath+'/'+this.date +'.m4a'})
   } catch (error) {
     promptAction.showToast(error);
   }
@@ -109,7 +109,7 @@ export struct AudioRecordComp {
         })
     }
     .justifyContent(FlexAlign.Center)
-    .backgroundColor(Color.Gray)
+    .backgroundColor("#eee")
     .width('100%')
     .height(100)
     .alignRules({
@@ -165,7 +165,7 @@ export struct AudioRecordComp {
         })
     }
     .height(300)
-    .backgroundColor(Color.Gray)
+    .backgroundColor("#eee")
   }
 }
 

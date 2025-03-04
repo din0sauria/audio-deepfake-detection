@@ -44,7 +44,6 @@ struct FakeDetectionPage {
       Button(this.loading?"上传检测中":"音频文件上传")
         .enabled(!this.loading)
         .onClick(async () => {
-          this.loading = true
           let context = getContext(this) as common.Context; // 请确保 getContext(this) 返回结果为 UIAbilityContext
           // 创建文件选择器实例
           const documentViewPicker = new picker.DocumentViewPicker(context);
@@ -61,6 +60,7 @@ struct FakeDetectionPage {
               }
             });
             this.name=documentSelectResult[0]
+            if (this.name){this.loading = true}
             // 文件上传的时候一定要先拷贝一份，然后在进行上传，要不然没权限操作文件
             const context = getContext(this)
             const fileType = this.name.substring(this.name.lastIndexOf(".") + 1);
