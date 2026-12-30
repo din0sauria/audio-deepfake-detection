@@ -11,7 +11,9 @@ export struct AudioRecordComp {
   @Prop listLength: number
   @State date:number=0
   avRecorder?: media.AVRecorder
-  fd?: number
+  private recordingFile?: fileIo.File
+  private pendingStart?: Promise<void>
+  private stopping: boolean = false
   filePath?: string
   timer?: number
   startTime = 0
@@ -19,15 +21,35 @@ export struct AudioRecordComp {
   }
 
   /** 开始录音 **/
-  async startRecord() {
+  async startRecord(): Promise<void> {
+    if (this.stopping) {
+      return
+    }
+    if (this.pendingStart || this.avRecorder) {
+      this.isRecording = true
+      return
+    }
+    this.pendingStart = this.prepareRecording()
+    try {
+      await this.pendingStart
+    } catch (e) {
+      this.isRecording = false
+      console.error('startRecord', JSON.stringify(e))
+      await this.releaseRecording()
+    } finally {
+      this.pendingStart = undefined
+    }
+  }
+
+  private async prepareRecording(): Promise<void> {
     this.isRecording = true
     // 1. 准备一个文件接收录音
     const ctx = getContext(this)
     this.date=Date.now()
     const filePath = ctx.filesDir + '/' + this.date + '.m4a'
     this.filePath = filePath
-    const file = fileIo.openSync(filePath, fileIo.OpenMode.CREATE | fileIo.OpenMode.READ_WRITE)
-    this.fd = file.fd
+    const file: fileIo.File = await fileIo.open(filePath, fileIo.OpenMode.CREATE | fileIo.OpenMode.READ_WRITE)
+    this.recordingFile = file
     // 2. 准备路由配置对象
     const config: media.AVRecorderConfig = {
       audioSourceType: media.AudioSourceType.AUDIO_SOURCE_TYPE_MIC,
@@ -41,28 +63,56 @@ export struct AudioRecordComp {
       url: `fd://${file.fd}`
     }
     // 3. 开始录制
-    const avRecorder = await media.createAVRecorder()
+    const avRecorder: media.AVRecorder = await media.createAVRecorder()
+    this.avRecorder = avRecorder
     await avRecorder.prepare(config)
     await avRecorder.start()
     this.startTime = Date.now()
-    this.avRecorder = avRecorder
     // 4. 每100ms获取一下声音振幅
     this.timer = setInterval(async () => {
       this.maxAmplitude = await avRecorder.getAudioCapturerMaxAmplitude()
     }, 100)
   }
 
+  private async releaseRecording(): Promise<void> {
+    const recorder: media.AVRecorder | undefined = this.avRecorder
+    const file: fileIo.File | undefined = this.recordingFile
+    this.avRecorder = undefined
+    this.recordingFile = undefined
+    try {
+      if (recorder) {
+        await recorder.release()
+      }
+    } finally {
+      if (file) {
+        await fileIo.close(file)
+      }
+    }
+  }
+
   /** 停止录音 **/
-  async stopRecord() {
-    if (this.avRecorder) {
+  async stopRecord(): Promise<void> {
+    if (this.stopping) {
+      return
+    }
+    this.stopping = true
+    try {
+      if (this.pendingStart) {
+        await this.pendingStart
+      }
+      if (!this.avRecorder || !this.filePath) {
+        return
+      }
       this.isRecording = false
       clearInterval(this.timer)
-      await this.avRecorder.stop()
-      await this.avRecorder.release()
-      fileIo.closeSync(this.fd)
+      try {
+        await this.avRecorder.stop()
+      } finally {
+        await this.releaseRecording()
+      }
       this.maxAmplitude = 0
 
-      const fileInfo = fileIo.statSync(this.filePath)
+      const fileInfo: fileIo.Stat = await fileIo.stat(this.filePath)
       this.onEnd({
         id: null,
         name: `${this.date}`,
@@ -73,8 +123,13 @@ export struct AudioRecordComp {
       })
       // 在录音结束后将文件复制到指定路径
       this.copyFile();
+    } catch (e) {
+      console.error('stopRecord', JSON.stringify(e))
+    } finally {
+      this.stopping = false
     }
-    }
+  }
+
   async copyFile() {
   try {
     const downloadPath = Environment.getUserDownloadDir();

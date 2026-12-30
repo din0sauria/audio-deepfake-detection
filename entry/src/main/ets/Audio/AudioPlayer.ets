@@ -9,6 +9,9 @@ export struct AudioPlayer {
   playing: boolean = false
   @Prop item: IInterviewAudioItem = {} as IInterviewAudioItem
   avPlayer?: media.AVPlayer
+  private audioFile?: fileIo.File
+  private starting: boolean = false
+  private playId: number = 0
   @State total: number = 0
   @State value: number = 0
   getList = () => {
@@ -30,6 +33,10 @@ export struct AudioPlayer {
     await this.startPlay()
   }
 
+  aboutToDisappear(): void {
+    this.releasePlayer()
+  }
+
   /** 计算持续时间 **/
   calculateDuration(time: number) {
     const totalSecond = Math.floor(time / 1000)
@@ -39,11 +46,29 @@ export struct AudioPlayer {
   }
 
   /** 开始播放 **/
-  async startPlay() {
+  async startPlay(): Promise<void> {
+    if (this.starting) {
+      return
+    }
+    this.starting = true
+    const id: number = ++this.playId
     try {
-      const file = fileIo.openSync(this.item.path, fileIo.OpenMode.READ_ONLY)
-      const avPlayer = await media.createAVPlayer()
+      const file: fileIo.File = await fileIo.open(this.item.path, fileIo.OpenMode.READ_ONLY)
+      if (id !== this.playId) {
+        await fileIo.close(file)
+        return
+      }
+      this.audioFile = file
+      const avPlayer: media.AVPlayer = await media.createAVPlayer()
+      if (id !== this.playId) {
+        await avPlayer.release()
+        return
+      }
+      this.avPlayer = avPlayer
       avPlayer.on('stateChange', state => {
+        if (id !== this.playId) {
+          return
+        }
         if (state === 'initialized') {
           avPlayer.prepare()
         } else if (state === 'prepared') {
@@ -53,22 +78,49 @@ export struct AudioPlayer {
       })
       // 当前播放时间改变
       avPlayer.on('timeUpdate', (time) => {
-        this.value = time
+        if (id === this.playId) {
+          this.value = time
+        }
       })
       avPlayer.url = `fd://${file.fd}`
-      this.avPlayer = avPlayer
       this.playing = true
     } catch (e) {
+      if (id === this.playId) {
+        this.stopPlay()
+      }
       console.error('startPlay', JSON.stringify(e))
+    } finally {
+      if (id === this.playId) {
+        this.starting = false
+      }
     }
   }
 
   /** 停止播放 **/
-  stopPlay() {
-    if (this.avPlayer) {
-      this.avPlayer.stop()
-      this.avPlayer.release()
-      this.playing = false
+  stopPlay(): void {
+    this.playing = false
+    this.releasePlayer()
+  }
+
+  private async releasePlayer(): Promise<void> {
+    this.playId++
+    this.starting = false
+    const player: media.AVPlayer | undefined = this.avPlayer
+    const file: fileIo.File | undefined = this.audioFile
+    this.avPlayer = undefined
+    this.audioFile = undefined
+    try {
+      try {
+        if (player) {
+          await player.release()
+        }
+      } finally {
+        if (file) {
+          await fileIo.close(file)
+        }
+      }
+    } catch (e) {
+      console.error('stopPlay', JSON.stringify(e))
     }
   }
 
