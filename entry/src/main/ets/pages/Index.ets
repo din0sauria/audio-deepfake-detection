@@ -52,7 +52,7 @@ struct FakeDetectionPage {
           documentSelectOptions.fileSuffixFilters = ['.wav','.mp3','m4a'];
           //选择是否对指定文件或目录授权，true为授权，当为true时，defaultFilePathUri为必选参数，拉起文管授权界面；false为非授权，拉起常规文管界面（可选）
           documentSelectOptions.authMode = true;
-          await documentViewPicker.select(documentSelectOptions).then((documentSelectResult: Array<string>) => {
+          await documentViewPicker.select(documentSelectOptions).then(async (documentSelectResult: Array<string>): Promise<void> => {
 
             const session = rcp.createSession({
               headers: {
@@ -74,8 +74,18 @@ struct FakeDetectionPage {
             //   bottom: 50
             // });
             // 将文件 拷贝到 临时目录
-            const file = fs.openSync(documentSelectResult[0], fs.OpenMode.READ_ONLY)
-            fs.copyFileSync(file.fd, copyFilePath)
+            try {
+              const file: fs.File = await fs.open(documentSelectResult[0], fs.OpenMode.READ_ONLY)
+              try {
+                await fs.copyFile(file.fd, copyFilePath)
+              } finally {
+                await fs.close(file)
+              }
+            } catch (err) {
+              this.loading = false
+              promptAction.showToast({ message: (err as BusinessError).message })
+              return
+            }
 
             const formFieldFileValue: rcp.FormFieldFileValue = {
               contentType: "audio/wav",
